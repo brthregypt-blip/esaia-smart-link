@@ -15,6 +15,7 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './config';
+import { allowDemoData } from './dataMode';
 import { Client, ClientStatus } from '../../types/client';
 import { QrCode } from '../../types/qr';
 import { Page } from '../../types/page';
@@ -137,6 +138,7 @@ function getLocalClients(orgId: string): Client[] {
   } catch (e) {
     // fallback
   }
+  if (!allowDemoData) return [];
   return INITIAL_DEMO_CLIENTS.filter(c => c.orgId === orgId || orgId === 'org_esaia_main');
 }
 

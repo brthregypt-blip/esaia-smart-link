@@ -4,7 +4,7 @@
  * interactive KPI cards, telemetry charts, and rapid actions.
  */
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   QrCode,
@@ -22,6 +22,14 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { clientService } from '../../services/firebase/clientService';
+import { qrService } from '../../services/firebase/qrService';
+import { pageService } from '../../services/firebase/pageService';
+import { analyticsService } from '../../services/firebase/analyticsService';
+import type { Client } from '../../types/client';
+import type { QrCode as QrCodeDoc } from '../../types/qr';
+import type { Page } from '../../types/page';
+import type { AnalyticsDailySummary } from '../../types/analytics';
 
 export interface OverviewPageProps {
   onNavigate: (path: string) => void;
@@ -31,19 +39,68 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
   const { currentOrg } = useAuth();
   const { t, isRTL } = useLanguage();
 
+  const orgId = currentOrg?.id || 'org_esaia_main';
+
+  const [clients, setClients] = useState<Client[]>([]);
+  const [qrs, setQrs] = useState<QrCodeDoc[]>([]);
+  const [pages, setPages] = useState<Page[]>([]);
+  const [daily, setDaily] = useState<AnalyticsDailySummary[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingData(true);
+    (async () => {
+      const [c, q, p, d] = await Promise.all([
+        clientService.getClientsByOrg(orgId).catch(() => [] as Client[]),
+        qrService.getQrCodesByOrg(orgId).catch(() => [] as QrCodeDoc[]),
+        pageService.getPagesByOrg(orgId).catch(() => [] as Page[]),
+        analyticsService.getDailySummaries(orgId, 14).catch(() => [] as AnalyticsDailySummary[])
+      ]);
+      if (cancelled) return;
+      setClients(c);
+      setQrs(q);
+      setPages(p);
+      setDaily(d);
+      setIsLoadingData(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
+
+  const fmt = (n: number) => (isLoadingData ? '—' : n.toLocaleString('en-US'));
+  const activeClients = clients.filter(c => c.status === 'active').length;
+  const activeQrs = qrs.filter(q => q.status === 'active').length;
+  const publishedPages = pages.filter(p => Boolean(p.publishedAt)).length;
+  const totalScans = qrs.reduce((sum, q) => sum + (q.totalScans || 0), 0);
+
   const stats = [
-    { label: t.overview.activeClients, value: '1,048', change: '+12%', icon: <Users className="w-5 h-5 text-blue-400" /> },
-    { label: t.overview.dynamicQrCodes, value: '4,892', change: '+184', icon: <QrCode className="w-5 h-5 text-indigo-400" /> },
-    { label: t.overview.totalScans, value: '184,290', change: '+28.4%', icon: <Activity className="w-5 h-5 text-emerald-400" /> },
-    { label: t.overview.activeLandingPages, value: '724', change: '99.9%', icon: <Layers className="w-5 h-5 text-amber-400" /> }
+    { label: t.overview.activeClients, value: fmt(activeClients), change: `${activeClients} / ${clients.length}`, icon: <Users className="w-5 h-5 text-blue-400" /> },
+    { label: t.overview.dynamicQrCodes, value: fmt(qrs.length), change: `${activeQrs} / ${qrs.length}`, icon: <QrCode className="w-5 h-5 text-indigo-400" /> },
+    { label: t.overview.totalScans, value: fmt(totalScans), change: t.overview.allTime, icon: <Activity className="w-5 h-5 text-emerald-400" /> },
+    { label: t.overview.activeLandingPages, value: fmt(publishedPages), change: `${publishedPages} / ${pages.length}`, icon: <Layers className="w-5 h-5 text-amber-400" /> }
   ];
 
-  const topQrs = [
-    { name: 'Impact Hub Cairo - Reception', code: 'es_hub_rec', type: 'Digital Menu', scans: '14,820', status: 'active' },
-    { name: 'Summer Expo 2026 Badge', code: 'es_expo26', type: 'vCard Card', scans: '9,410', status: 'active' },
-    { name: 'Downtown Bistro Menu', code: 'es_bistro_m', type: 'Restaurant Menu', scans: '6,280', status: 'active' },
-    { name: 'VIP Partner Brochure', code: 'es_vip_part', type: 'PDF Document', scans: '3,190', status: 'active' }
-  ];
+  const topQrs = useMemo(
+    () =>
+      [...qrs]
+        .sort((a, b) => (b.totalScans || 0) - (a.totalScans || 0))
+        .slice(0, 4)
+        .map(q => ({
+          id: q.id,
+          name: q.name,
+          code: q.publicCode,
+          scans: (q.totalScans || 0).toLocaleString('en-US')
+        })),
+    [qrs]
+  );
+
+  const chartSeries = useMemo(() => {
+    const series = daily.slice(-14);
+    const peak = Math.max(1, ...series.map(d => d.totalScans || 0));
+    return { series, peak };
+  }, [daily]);
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -151,30 +208,38 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
               </Button>
             }
           />
-          <div className="h-64 rounded-xl bg-[#0e1017] border border-[#1c2030] p-4 flex flex-col justify-between overflow-hidden">
+          <div className={`rounded-xl bg-[#0e1017] border border-[#1c2030] p-4 flex flex-col justify-between overflow-hidden ${chartSeries.series.length === 0 ? 'h-44' : 'h-64'}`}>
             {/* Visual Mini Chart Bars with fluid responsive heights */}
-            <div className="flex items-end justify-between h-44 gap-1.5 sm:gap-2 pt-4 px-1 sm:px-2">
-              {[45, 60, 52, 80, 95, 78, 110, 125, 140, 130, 165, 180, 195, 210].map((val, idx) => (
-                <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
-                  <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: `${(val / 220) * 100}%` }}
-                    transition={{ duration: 0.5, delay: idx * 0.02, ease: 'easeOut' }}
-                    className="w-full bg-gradient-to-t from-blue-600 to-indigo-500 rounded-t-md group-hover:from-blue-400 group-hover:to-indigo-400 transition-colors cursor-pointer relative"
-                  >
-                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-[#1a1e2d] text-white text-[10px] py-0.5 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap border border-[#24293d] shadow-lg z-10">
-                      {val * 100} scans
+            {chartSeries.series.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 px-6">
+                <Activity className="w-6 h-6 text-slate-600" />
+                <p className="text-xs font-medium text-slate-300">{t.overview.noScanActivity}</p>
+                <p className="text-[11px] text-slate-500 max-w-xs leading-relaxed">{t.overview.noScanActivitySub}</p>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-end justify-between h-44 gap-1.5 sm:gap-2 pt-4 px-1 sm:px-2">
+                  {chartSeries.series.map((point, idx) => (
+                    <div key={point.date} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${Math.max(3, ((point.totalScans || 0) / chartSeries.peak) * 100)}%` }}
+                        transition={{ duration: 0.5, delay: idx * 0.02, ease: 'easeOut' }}
+                        className="w-full bg-gradient-to-t from-blue-600 to-indigo-500 rounded-t-md group-hover:from-blue-400 group-hover:to-indigo-400 transition-colors cursor-pointer relative"
+                      >
+                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 bg-[#1a1e2d] text-white text-[10px] py-0.5 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap border border-[#24293d] shadow-lg z-10">
+                          {(point.totalScans || 0).toLocaleString('en-US')}
+                        </div>
+                      </motion.div>
                     </div>
-                  </motion.div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-400 px-2 pt-2 border-t border-[#1c2030]">
-              <span>Aug 20</span>
-              <span className="hidden sm:inline">Aug 25</span>
-              <span>Aug 30</span>
-              <span>Sep 02</span>
-            </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-400 px-2 pt-2 border-t border-[#1c2030]">
+                  <span>{chartSeries.series[0].date}</span>
+                  <span>{chartSeries.series[chartSeries.series.length - 1].date}</span>
+                </div>
+              </>
+            )}
           </div>
         </Card>
 
@@ -190,9 +255,18 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
             }
           />
           <div className="space-y-2.5">
+            {topQrs.length === 0 && (
+              <div className="flex flex-col items-center justify-center text-center gap-2 py-10 px-4">
+                <QrCode className="w-6 h-6 text-slate-600" />
+                <p className="text-xs font-medium text-slate-300">{t.overview.noQrsYet}</p>
+                <Button variant="outline" size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />} onClick={() => onNavigate('/admin/qr/new')}>
+                  {t.overview.newDynamicQr}
+                </Button>
+              </div>
+            )}
             {topQrs.map((item, i) => (
               <motion.div
-                key={item.code}
+                key={item.id}
                 whileHover={{ x: isRTL ? -3 : 3 }}
                 transition={{ duration: 0.15 }}
                 className="flex items-center justify-between p-3 rounded-xl bg-[#0e1017] border border-[#1c2030] hover:border-blue-500/30 transition-all cursor-pointer"

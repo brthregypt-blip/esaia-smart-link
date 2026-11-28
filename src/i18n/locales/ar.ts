@@ -42,7 +42,7 @@ export const ar: TranslationSchema = {
     newDynamicQr: 'رمز QR ديناميكي جديد',
     activeClients: 'العملاء النشطون',
     dynamicQrCodes: 'رموز QR النشطة',
-    totalScans: 'إجمالي عمليات المسح (30 يوم)',
+    totalScans: 'إجمالي عمليات المسح',
     activeLandingPages: 'صفحات الهبوط المنشورة',
     topPerformingQrs: 'أعلى حملات QR أداءً',
     topPerformingQrsSub: 'بيانات المسح الفوري وحالة الوجهة عبر جميع الرموز النشطة',
@@ -55,7 +55,11 @@ export const ar: TranslationSchema = {
     activeFleetQrs: 'رموز QR قيد التشغيل',
     thisMonth: '+12% هذا الشهر',
     uptimeMetric: '99.99% جاهزية مستمرة',
-    activeStatus: 'نشط'
+    activeStatus: 'نشط',
+    allTime: 'منذ البداية',
+    noScanActivity: 'لا توجد عمليات مسح بعد',
+    noScanActivitySub: 'يظهر هذا المخطط تدريجيًا مع مسح العملاء لرموز QR وفتح الروابط الذكية.',
+    noQrsYet: 'لا توجد رموز QR بعد'
   },
   pagesModule: {
     title: 'صفحات الهبوط التفاعلية والمواقع المصغرة',

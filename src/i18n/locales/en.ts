@@ -42,7 +42,7 @@ export const en: TranslationSchema = {
     newDynamicQr: 'New Dynamic QR',
     activeClients: 'Active Clients',
     dynamicQrCodes: 'Dynamic QR Codes',
-    totalScans: 'Total Scans (30 Days)',
+    totalScans: 'Total Scans',
     activeLandingPages: 'Active Landing Pages',
     topPerformingQrs: 'Top Performing Dynamic QRs',
     topPerformingQrsSub: 'Real-time telemetry and destination status across active fleets',
@@ -55,7 +55,11 @@ export const en: TranslationSchema = {
     activeFleetQrs: 'Active Fleet QRs',
     thisMonth: '+12% this mo',
     uptimeMetric: '99.99% uptime',
-    activeStatus: 'Active'
+    activeStatus: 'Active',
+    allTime: 'All time',
+    noScanActivity: 'No scan activity yet',
+    noScanActivitySub: 'This chart fills in as people scan your QR codes and open your smart links.',
+    noQrsYet: 'No QR codes yet'
   },
   pagesModule: {
     title: 'Dynamic Landing Pages & Micro-Sites',

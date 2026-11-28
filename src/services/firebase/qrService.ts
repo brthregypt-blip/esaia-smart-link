@@ -16,6 +16,7 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './config';
+import { allowDemoData } from './dataMode';
 import { QrCode, QrStatus, QrStyleConfig } from '../../types/qr';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 import { getQrRedirectUrl } from '../../utils/qrUrl';
@@ -290,7 +291,7 @@ function persistQrs(qrs: QrCode[]) {
 }
 
 // In-memory fallback cache backed by localStorage
-let inMemoryQrs: QrCode[] = loadInitialQrs();
+let inMemoryQrs: QrCode[] = allowDemoData ? loadInitialQrs() : [];
 
 export const qrService = {
   /**
@@ -411,7 +412,7 @@ export const qrService = {
     let found = inMemoryQrs.find(
       q => q.publicCode?.toLowerCase() === lowerCode || q.id?.toLowerCase() === lowerCode
     );
-    if (!found) {
+    if (!found && allowDemoData) {
       const freshFleet = loadInitialQrs();
       found = freshFleet.find(
         q => q.publicCode?.toLowerCase() === lowerCode || q.id?.toLowerCase() === lowerCode

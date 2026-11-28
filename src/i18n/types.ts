@@ -77,6 +77,10 @@ export interface TranslationSchema {
     thisMonth: string;
     uptimeMetric: string;
     activeStatus: string;
+    allTime: string;
+    noScanActivity: string;
+    noScanActivitySub: string;
+    noQrsYet: string;
   };
   pagesModule: {
     title: string;

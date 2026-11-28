@@ -17,6 +17,7 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './config';
+import { allowDemoData } from './dataMode';
 import { Page, PageStatus, PageThemeConfig } from '../../types/page';
 import { qrService } from './qrService';
 
@@ -634,7 +635,7 @@ function persistPages(pages: Page[]) {
   }
 }
 
-let inMemoryPages: Page[] = loadStoredPages();
+let inMemoryPages: Page[] = allowDemoData ? loadStoredPages() : [];
 
 export const pageService = {
   async getPagesByOrg(orgId: string, clientId?: string): Promise<Page[]> {

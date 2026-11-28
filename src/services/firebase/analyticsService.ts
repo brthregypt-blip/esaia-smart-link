@@ -13,6 +13,7 @@ import {
   limit
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './config';
+import { allowDemoData } from './dataMode';
 import { AnalyticsDailySummary, QrAnalyticsDaily, TimeSeriesPoint } from '../../types/analytics';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 
@@ -45,6 +46,7 @@ export const analyticsService = {
     }
 
     // Generate high-fidelity 30-day pre-aggregated series
+    if (!allowDemoData) return [];
     return generate30DayRollup(orgId, daysCount);
   },
 
