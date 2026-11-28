@@ -1,37 +1,27 @@
 {
   "version": 2,
   "rewrites": [
+    { "source": "/q/:slug", "destination": "/index.html" },
+    { "source": "/go/:slug", "destination": "/index.html" },
+    { "source": "/r/:slug", "destination": "/index.html" },
+    { "source": "/p/:slug", "destination": "/index.html" },
+    { "source": "/admin/:path*", "destination": "/index.html" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/forgot-password", "destination": "/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "headers": [
     {
-      "source": "/q/:slug",
-      "destination": "/api/redirect?type=qr&slug=:slug"
-    },
-    {
-      "source": "/go/:slug",
-      "destination": "/api/redirect?type=link&slug=:slug"
-    },
-    {
-      "source": "/p/:slug",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/admin/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/login",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/register",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/forgot-password",
-      "destination": "/index.html"
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
     }
   ]
 }

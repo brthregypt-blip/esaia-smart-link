@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { qrService } from '../../services/firebase/qrService';
 import { pageService } from '../../services/firebase/pageService';
+import { linkService } from '../../services/firebase/linkService';
 import { QrCode } from '../../types/qr';
 import { Loader2, ArrowRight, ExternalLink, AlertTriangle, Clock, RefreshCw } from 'lucide-react';
 
@@ -98,6 +99,26 @@ export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavi
           }
 
           initiateBrowserRedirect(target);
+          return;
+        }
+
+        // 1b. Smart link resolution (/go/:slug) - same code space as QR codes
+        const smartLink = await linkService.getLinkByPublicCode(cleanCode);
+        if (smartLink && isMounted) {
+          if (smartLink.status !== 'active') {
+            setStatus('paused');
+            return;
+          }
+          if (smartLink.expiresAt && new Date(smartLink.expiresAt).getTime() < Date.now()) {
+            setStatus('expired');
+            return;
+          }
+          try {
+            linkService.recordClick(smartLink.id);
+          } catch (e) {
+            // Ignore click telemetry failure
+          }
+          initiateBrowserRedirect((smartLink.destinationUrl || '/').trim());
           return;
         }
 

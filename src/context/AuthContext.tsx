@@ -5,6 +5,7 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { UserProfile, Organization, OrganizationMember, Permission, Role, ROLE_DEFAULT_PERMISSIONS, WhiteLabelBranding } from '../types/auth';
 import { authService } from '../services/firebase/authService';
+import { isFirebaseConfigured } from '../services/firebase/config';
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -91,6 +92,7 @@ const DEFAULT_SUPER_ADMIN_MEMBERSHIP: OrganizationMember = {
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   // Initialize with ready-to-go auto-login mock session in preview mode
   const [user, setUser] = useState<UserProfile | null>(() => {
+    if (isFirebaseConfigured) return null;
     try {
       const saved = localStorage.getItem(STORAGE_ACTIVE_USER_KEY);
       if (saved) return JSON.parse(saved);
@@ -113,14 +115,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return DEFAULT_ORGS[0];
   });
 
-  const [currentMembership, setCurrentMembership] = useState<OrganizationMember | null>(DEFAULT_SUPER_ADMIN_MEMBERSHIP);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [currentMembership, setCurrentMembership] = useState<OrganizationMember | null>(
+    isFirebaseConfigured ? null : DEFAULT_SUPER_ADMIN_MEMBERSHIP
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(isFirebaseConfigured);
 
   useEffect(() => {
     // Non-blocking background sync with Firebase Auth if available
     const unsubscribe = authService.subscribeToAuthState(session => {
+      setUser(session.user);
       if (session.user) {
-        setUser(session.user);
         if (session.availableOrgs.length > 0) {
           setAvailableOrgs(session.availableOrgs);
         }
@@ -130,6 +134,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (session.currentMembership) {
           setCurrentMembership(session.currentMembership);
         }
+      } else {
+        setCurrentMembership(null);
       }
       setIsLoading(false);
     });
@@ -138,9 +144,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const isSuperAdmin = (): boolean => {
+    if (!isFirebaseConfigured && !user) return false;
     return Boolean(
       user?.isGlobalSuperAdmin ||
-      user?.email === 'anasyoussef797@gmail.com' ||
       currentMembership?.role === 'super_admin'
     );
   };

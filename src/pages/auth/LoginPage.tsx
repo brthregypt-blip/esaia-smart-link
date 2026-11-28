@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
 import { authService } from '../../services/firebase/authService';
+import { isFirebaseConfigured } from '../../services/firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { Role } from '../../types/auth';
@@ -21,8 +22,8 @@ type AuthTab = 'signin' | 'register' | 'forgot';
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [activeTab, setActiveTab] = useState<AuthTab>('signin');
-  const [email, setEmail] = useState('admin@esaia.app');
-  const [password, setPassword] = useState('esaia-demo-pass');
+  const [email, setEmail] = useState(isFirebaseConfigured ? '' : 'admin@esaia.app');
+  const [password, setPassword] = useState(isFirebaseConfigured ? '' : 'esaia-demo-pass');
   const [displayName, setDisplayName] = useState('');
   const [orgName, setOrgName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -40,25 +41,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       if (activeTab === 'signin') {
         try {
-          // Attempt Firebase Auth with 1.5s timeout race
-          await Promise.race([
-            authService.loginWithEmail(email, password),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 1500))
-          ]);
-        } catch (authErr) {
-          // Direct mock fallback
-          const role: Role = email.includes('admin') || email === 'anasyoussef797@gmail.com' ? 'super_admin' : 'org_admin';
-          simulateRoleLogin(role, email);
+          await authService.loginWithEmail(email, password);
+        } catch (authErr: any) {
+          if (isFirebaseConfigured) {
+            setErrorMessage(
+              authErr?.code === 'auth/invalid-credential' || authErr?.code === 'auth/wrong-password'
+                ? 'Wrong email or password.'
+                : authErr?.code === 'auth/user-not-found'
+                  ? 'No account found for this email.'
+                  : authErr?.message || 'Sign-in failed.'
+            );
+            return;
+          }
+          simulateRoleLogin('super_admin', email);
         }
         showToast('success', 'Signed In', 'Welcome back to ESAIA Workspace.');
         onLoginSuccess();
       } else if (activeTab === 'register') {
         try {
-          await Promise.race([
-            authService.registerWithEmail(email, password, displayName || orgName || 'Workspace Admin'),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 1500))
-          ]);
-        } catch (regErr) {
+          await authService.registerWithEmail(email, password, displayName || orgName || 'Workspace Admin');
+        } catch (regErr: any) {
+          if (isFirebaseConfigured) {
+            setErrorMessage(
+              regErr?.code === 'auth/email-already-in-use'
+                ? 'This email already has an account. Sign in instead.'
+                : regErr?.code === 'auth/weak-password'
+                  ? 'Use at least 6 characters for the password.'
+                  : regErr?.message || 'Could not create the account.'
+            );
+            return;
+          }
           simulateRoleLogin('org_admin', email);
         }
         showToast('success', 'Workspace Provisioned', 'Welcome to ESAIA.');
@@ -74,9 +86,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       }
     } catch (err: any) {
       if (activeTab !== 'forgot') {
-        simulateRoleLogin('super_admin', email || 'anasyoussef797@gmail.com');
-        showToast('info', 'Session Initialized', 'Signing into ESAIA Enterprise Workspace...');
-        onLoginSuccess();
+        setErrorMessage(err?.message || 'Failed to process request.');
       } else {
         setErrorMessage(err.message || 'Failed to process request.');
       }
@@ -230,7 +240,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </Button>
         </form>
 
-        {/* Quick RBAC Switcher / Instant Demo Presets */}
+        {/* Quick RBAC Switcher / Instant Demo Presets (demo mode only) */}
+        {!isFirebaseConfigured && (
+
         <div className="mt-6 pt-5 border-t border-[#1c2030]">
           <div className="flex items-center justify-between mb-2.5">
             <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -293,6 +305,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </button>
           </div>
         </div>
+        )}
       </div>
     </AuthLayout>
   );
