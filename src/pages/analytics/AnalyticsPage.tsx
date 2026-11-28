@@ -82,15 +82,8 @@ export const AnalyticsPage: React.FC = () => {
       mobileScans += s.deviceBreakdown?.mobile || 0;
     });
 
-    if (totalScans === 0) {
-      totalScans = 28420;
-      uniqueScans = 19840;
-      mobileScans = 26715;
-      desktopScans = 1705;
-    }
-
     const uniqueRatio = totalScans > 0 ? Math.round((uniqueScans / totalScans) * 100) : 0;
-    const activeQrs = qrFleet.filter(q => q.status === 'active').length || 18;
+    const activeQrs = qrFleet.filter(q => q.status === 'active').length;
 
     return { totalScans, uniqueScans, desktopScans, mobileScans, uniqueRatio, activeQrs };
   }, [summaries, qrFleet]);
@@ -114,11 +107,10 @@ export const AnalyticsPage: React.FC = () => {
           uniqueScans: match.uniqueScans
         });
       } else {
-        const base = 600 + Math.floor(Math.sin(i * 0.7) * 250) + (i % 3 === 0 ? 300 : 0);
         points.push({
           date: dateStr.slice(5),
-          scans: base,
-          uniqueScans: Math.round(base * 0.72)
+          scans: 0,
+          uniqueScans: 0
         });
       }
     }
@@ -140,29 +132,70 @@ export const AnalyticsPage: React.FC = () => {
   };
 
   const topCampaigns = useMemo(() => {
-    if (qrFleet.length > 0) return qrFleet.slice(0, 5);
-    return [
-      { id: '1', name: 'Downtown Bistro Menu', publicCode: 'bistro_menu', destinationType: 'menu', totalScans: 8420, uniqueScans: 6200, status: 'active' },
-      { id: '2', name: 'Cairo Tech Summit Badge', publicCode: 'cts26_badge', destinationType: 'vcard', totalScans: 5120, uniqueScans: 4800, status: 'active' },
-      { id: '3', name: 'Impact Hub Workspace Hub', publicCode: 'hub_reception', destinationType: 'landing', totalScans: 3910, uniqueScans: 2840, status: 'active' },
-      { id: '4', name: 'Nile Cruise VIP Catalog', publicCode: 'nile_vip', destinationType: 'url', totalScans: 2480, uniqueScans: 1910, status: 'active' }
-    ];
+    return [...qrFleet].sort((a, b) => (b.totalScans || 0) - (a.totalScans || 0)).slice(0, 5);
   }, [qrFleet]);
 
-  const hourlyCurve = [
-    { hour: '00:00', pct: 1.2 },
-    { hour: '02:00', pct: 0.8 },
-    { hour: '04:00', pct: 0.4 },
-    { hour: '06:00', pct: 1.5 },
-    { hour: '08:00', pct: 4.8 },
-    { hour: '10:00', pct: 7.6 },
-    { hour: '12:00', pct: 11.2 },
-    { hour: '14:00', pct: 13.5 },
-    { hour: '16:00', pct: 10.4 },
-    { hour: '18:00', pct: 14.2 },
-    { hour: '20:00', pct: 19.8 },
-    { hour: '22:00', pct: 14.6 }
-  ];
+  const breakdown = useMemo(() => {
+    const os = { ios: 0, android: 0, windows: 0, macos: 0, linux: 0, other: 0 };
+    const browser = { safari: 0, chrome: 0, firefox: 0, edge: 0, samsung: 0, other: 0 };
+    const geo: Record<string, number> = {};
+
+    summaries.forEach(summary => {
+      (Object.keys(os) as (keyof typeof os)[]).forEach(key => {
+        os[key] += (summary.osBreakdown as unknown as Record<string, number> | undefined)?.[key] || 0;
+      });
+      (Object.keys(browser) as (keyof typeof browser)[]).forEach(key => {
+        browser[key] += (summary.browserBreakdown as unknown as Record<string, number> | undefined)?.[key] || 0;
+      });
+      Object.entries(summary.countryBreakdown || {}).forEach(([country, count]) => {
+        geo[country] = (geo[country] || 0) + (Number(count) || 0);
+      });
+    });
+
+    const osTotal = Object.values(os).reduce((a, b) => a + b, 0);
+    const browserTotal = Object.values(browser).reduce((a, b) => a + b, 0);
+    const geoTotal = Object.values(geo).reduce((a, b) => a + b, 0);
+
+    const pct = (value: number, total: number) => (total > 0 ? Math.round((value / total) * 100) : 0);
+    const flagFor = (code: string) =>
+      /^[A-Za-z]{2}$/.test(code)
+        ? String.fromCodePoint(...code.toUpperCase().split('').map(c => 127397 + c.charCodeAt(0)))
+        : '🌍';
+
+    return {
+      osRows: [
+        { label: 'Apple iOS (iPhone / iPad)', value: os.ios, pct: pct(os.ios, osTotal), color: 'blue' },
+        { label: 'Google Android', value: os.android, pct: pct(os.android, osTotal), color: 'emerald' },
+        { label: 'Windows', value: os.windows, pct: pct(os.windows, osTotal), color: 'purple' },
+        { label: 'macOS', value: os.macos, pct: pct(os.macos, osTotal), color: 'amber' }
+      ].filter(row => row.value > 0),
+      browserRows: [
+        { name: 'Safari', value: browser.safari },
+        { name: 'Chrome', value: browser.chrome },
+        { name: 'Firefox', value: browser.firefox },
+        { name: 'Edge', value: browser.edge },
+        { name: 'Samsung Internet', value: browser.samsung },
+        { name: 'Other', value: browser.other }
+      ]
+        .filter(row => row.value > 0)
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 4)
+        .map(row => ({ name: row.name, share: `${pct(row.value, browserTotal)}%` })),
+      geoRows: Object.entries(geo)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([country, count]) => ({
+          city: country,
+          count: `${count.toLocaleString('en-US')} scans`,
+          pct: `${pct(count, geoTotal)}%`,
+          flag: flagFor(country)
+        })),
+      hasBreakdown: osTotal > 0 || geoTotal > 0
+    };
+  }, [summaries]);
+
+  const hourlyCurve: { hour: string; pct: number }[] = [];
+  const hasScanActivity = timeSeries.some(point => point.scans > 0);
 
   return (
     <motion.div
@@ -234,7 +267,7 @@ export const AnalyticsPage: React.FC = () => {
           </p>
           <div className="flex items-center gap-1.5 mt-2 text-[11px] text-emerald-400 font-medium">
             <TrendingUp className="w-3.5 h-3.5" />
-            <span>+18.4% vs previous {timeRange}</span>
+            <span>{totals.totalScans === 0 ? 'No scans recorded yet' : `Last ${timeRange}`}</span>
           </div>
         </Card>
 
@@ -265,7 +298,7 @@ export const AnalyticsPage: React.FC = () => {
             </div>
           </div>
           <p className="text-2xl font-bold text-white mt-2 font-mono">
-            {totals.activeQrs} / {qrFleet.length || 6}
+            {totals.activeQrs} / {qrFleet.length}
           </p>
           <div className="flex items-center gap-1.5 mt-2 text-[11px] text-blue-400 font-medium">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
@@ -283,10 +316,10 @@ export const AnalyticsPage: React.FC = () => {
             </div>
           </div>
           <p className="text-2xl font-bold text-white mt-2 font-mono">
-            8:00 PM - 10:00 PM
+            —
           </p>
           <p className="text-[11px] text-amber-400 mt-2 font-medium">
-            Evening hospitality & dining surge
+            {hasScanActivity ? 'Hourly data is not recorded yet' : 'Appears once scans come in'}
           </p>
         </Card>
       </div>
@@ -383,62 +416,43 @@ export const AnalyticsPage: React.FC = () => {
             description="Client hardware and platforms"
           />
           <div className="space-y-4 text-xs">
-            <div>
-              <div className="flex justify-between mb-1.5">
-                <span className="text-slate-300 flex items-center gap-2">
-                  <Smartphone className="w-3.5 h-3.5 text-blue-400" />
-                  Apple iOS (iPhone / iPad)
-                </span>
-                <span className="text-blue-400 font-mono font-bold">64%</span>
+            {breakdown.osRows.length === 0 && (
+              <p className="text-[11px] text-slate-400 py-6 text-center leading-relaxed">
+                No device data yet. It appears once your QR codes are scanned.
+              </p>
+            )}
+            {breakdown.osRows.map(row => (
+              <div key={row.label}>
+                <div className="flex justify-between mb-1.5">
+                  <span className="text-slate-300 flex items-center gap-2">
+                    <Smartphone className={`w-3.5 h-3.5 text-${row.color}-400`} />
+                    {row.label}
+                  </span>
+                  <span className={`text-${row.color}-400 font-mono font-bold`}>{row.pct}%</span>
+                </div>
+                <div className="w-full bg-[#0e1017] rounded-full h-2">
+                  <div
+                    className={`bg-${row.color}-500 h-2 rounded-full transition-all duration-500`}
+                    style={{ width: `${row.pct}%` }}
+                  />
+                </div>
               </div>
-              <div className="w-full bg-[#0e1017] rounded-full h-2">
-                <div className="bg-blue-500 h-2 rounded-full transition-all duration-500" style={{ width: '64%' }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between mb-1.5">
-                <span className="text-slate-300 flex items-center gap-2">
-                  <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                  Google Android
-                </span>
-                <span className="text-emerald-400 font-mono font-bold">32%</span>
-              </div>
-              <div className="w-full bg-[#0e1017] rounded-full h-2">
-                <div className="bg-emerald-500 h-2 rounded-full transition-all duration-500" style={{ width: '32%' }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between mb-1.5">
-                <span className="text-slate-300 flex items-center gap-2">
-                  <Monitor className="w-3.5 h-3.5 text-purple-400" />
-                  Desktop / macOS / Windows
-                </span>
-                <span className="text-purple-400 font-mono font-bold">4%</span>
-              </div>
-              <div className="w-full bg-[#0e1017] rounded-full h-2">
-                <div className="bg-purple-500 h-2 rounded-full transition-all duration-500" style={{ width: '4%' }} />
-              </div>
-            </div>
+            ))}
 
             {/* Browser Share Mini Table */}
+            {breakdown.browserRows.length > 0 && (
             <div className="pt-3 border-t border-[#1c2030] space-y-2">
               <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
                 Browser Engines
               </span>
-              {[
-                { name: 'Safari Mobile', share: '46%' },
-                { name: 'Google Chrome Mobile', share: '42%' },
-                { name: 'Samsung Internet', share: '7%' },
-                { name: 'Firefox & Other', share: '5%' }
-              ].map(b => (
+              {breakdown.browserRows.map(b => (
                 <div key={b.name} className="flex items-center justify-between text-xs py-1">
                   <span className="text-slate-400">{b.name}</span>
                   <span className="font-mono text-slate-200 font-semibold">{b.share}</span>
                 </div>
               ))}
             </div>
+            )}
           </div>
         </Card>
 
@@ -449,12 +463,12 @@ export const AnalyticsPage: React.FC = () => {
             description={t.analyticsModule.geoLocationsDesc}
           />
           <div className="space-y-2.5">
-            {[
-              { city: 'Cairo, Egypt', count: '82,400 scans', pct: '52%', flag: '🇪🇬' },
-              { city: 'Alexandria, Egypt', count: '34,200 scans', pct: '22%', flag: '🇪🇬' },
-              { city: 'Dubai, UAE', count: '21,800 scans', pct: '14%', flag: '🇦🇪' },
-              { city: 'Riyadh, Saudi Arabia', count: '18,500 scans', pct: '12%', flag: '🇸🇦' }
-            ].map(geo => (
+            {breakdown.geoRows.length === 0 && (
+              <p className="text-[11px] text-slate-400 py-6 text-center leading-relaxed">
+                No location data yet. It appears once your QR codes are scanned.
+              </p>
+            )}
+            {breakdown.geoRows.map(geo => (
               <div
                 key={geo.city}
                 className="flex items-center justify-between p-3 rounded-xl bg-[#0e1017] border border-[#1c2030] text-xs"
@@ -479,6 +493,13 @@ export const AnalyticsPage: React.FC = () => {
             description="24-hour engagement curve"
           />
           <div className="space-y-2 pt-1">
+            {hourlyCurve.length === 0 && (
+              <p className="text-[11px] text-slate-400 py-6 text-center leading-relaxed">
+                {hasScanActivity
+                  ? 'Hourly distribution is not recorded yet for this workspace.'
+                  : 'No scan activity yet. Hourly density appears once your QR codes start being scanned.'}
+              </p>
+            )}
             {hourlyCurve.slice(4, 11).map(h => (
               <div key={h.hour} className="flex items-center gap-2 text-xs">
                 <span className="w-12 font-mono text-slate-400">{h.hour}</span>
@@ -493,9 +514,11 @@ export const AnalyticsPage: React.FC = () => {
                 </span>
               </div>
             ))}
-            <p className="text-[11px] text-slate-400 mt-3 pt-2 border-t border-[#1c2030]">
-              Optimal publishing & QR campaign window is between <strong className="text-white font-mono">18:00 - 22:00</strong>.
-            </p>
+            {hourlyCurve.length > 0 && (
+              <p className="text-[11px] text-slate-400 mt-3 pt-2 border-t border-[#1c2030]">
+                Optimal publishing & QR campaign window is between <strong className="text-white font-mono">18:00 - 22:00</strong>.
+              </p>
+            )}
           </div>
         </Card>
       </div>

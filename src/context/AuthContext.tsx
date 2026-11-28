@@ -102,9 +102,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return DEFAULT_SUPER_ADMIN_USER;
   });
 
-  const [availableOrgs, setAvailableOrgs] = useState<Organization[]>(DEFAULT_ORGS);
+  const [availableOrgs, setAvailableOrgs] = useState<Organization[]>(() =>
+    isFirebaseConfigured ? [] : DEFAULT_ORGS
+  );
 
   const [currentOrg, setCurrentOrg] = useState<Organization | null>(() => {
+    if (isFirebaseConfigured) return null;
     try {
       const savedOrgId = localStorage.getItem(STORAGE_ACTIVE_ORG_KEY);
       const matched = DEFAULT_ORGS.find(o => o.id === savedOrgId);
@@ -130,9 +133,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
       setUser(session.user);
       if (session.user) {
-        if (session.availableOrgs.length > 0) {
-          setAvailableOrgs(session.availableOrgs);
-        }
+        setAvailableOrgs(session.availableOrgs);
         if (session.currentOrg) {
           setCurrentOrg(session.currentOrg);
         }
@@ -140,6 +141,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setCurrentMembership(session.currentMembership);
         }
       } else {
+        setAvailableOrgs([]);
+        setCurrentOrg(null);
         setCurrentMembership(null);
       }
       setIsLoading(false);

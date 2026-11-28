@@ -811,7 +811,15 @@ export const ar: TranslationSchema = {
     subDropText: 'يدعم حتى 5,000 صف لكل دفعة ترحيل',
     runBatch: 'تشغيل دفعة الترحيل التجريبية',
     processing: 'جارٍ معالجة وتثبيت السجلات...',
-    successMessage: 'تمت عملية الترحيل بنجاح تام'
+    successMessage: 'تمت عملية الترحيل بنجاح تام',
+    partialMessage: 'اكتمل الاستيراد مع تخطي بعض الصفوف',
+    noWorkspace: 'لا توجد مساحة عمل',
+    parseFailed: 'تعذر قراءة الملف بصيغة CSV',
+    emptyFile: 'لا يحتوي الملف على صفوف بيانات',
+    rowsRead: 'الصفوف المقروءة',
+    clientsCreated: 'العملاء المضافون',
+    qrsCreated: 'رموز QR المنشأة',
+    rowsSkipped: 'تم تخطيها',
   },
   auditModule: {
     title: 'سجلات التدقيق الأمني والعمليات الإدارية',

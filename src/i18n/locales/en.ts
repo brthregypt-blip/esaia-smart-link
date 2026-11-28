@@ -811,7 +811,15 @@ export const en: TranslationSchema = {
     subDropText: 'Supports up to 5,000 records per migration batch',
     runBatch: 'Execute Batch Migration Run',
     processing: 'Processing and persisting records...',
-    successMessage: 'Batch migration completed successfully'
+    successMessage: 'Batch migration completed successfully',
+    partialMessage: 'Import finished with some rows skipped',
+    noWorkspace: 'No workspace',
+    parseFailed: 'Could not read that file as CSV',
+    emptyFile: 'That file has no data rows',
+    rowsRead: 'Rows Read',
+    clientsCreated: 'Clients Created',
+    qrsCreated: 'QR Codes Created',
+    rowsSkipped: 'Skipped',
   },
   auditModule: {
     title: 'Security & Administrative Audit Logs',

@@ -834,6 +834,14 @@ export interface TranslationSchema {
     runBatch: string;
     processing: string;
     successMessage: string;
+    partialMessage: string;
+    noWorkspace: string;
+    parseFailed: string;
+    emptyFile: string;
+    rowsRead: string;
+    clientsCreated: string;
+    qrsCreated: string;
+    rowsSkipped: string;
   };
   auditModule: {
     title: string;

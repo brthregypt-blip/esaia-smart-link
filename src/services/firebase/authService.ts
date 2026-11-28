@@ -69,7 +69,7 @@ export const authService = {
           email: firebaseUser.email || 'anasyoussef797@gmail.com',
           displayName: firebaseUser.displayName || 'ESAIA Administrator',
           photoUrl: firebaseUser.photoURL,
-          isGlobalSuperAdmin: firebaseUser.email === 'anasyoussef797@gmail.com',
+          isGlobalSuperAdmin: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
@@ -133,74 +133,54 @@ export const authService = {
           }
         }
 
-        // If no organization exists, provide default ESAIA primary organization + demo organizations
+        // First sign-in for this account: give it its own workspace. No demo tenants.
         if (availableOrgs.length === 0) {
-          const defaultOrgs: Organization[] = [
-            {
-              id: 'org_esaia_main',
-              name: 'ESAIA Enterprise Workspace',
-              slug: 'esaia-main',
-              plan: 'enterprise',
-              maxClients: 5000,
-              maxQrCodes: 50000,
-              customDomains: ['esaia.app', 'qr.esaia.app'],
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            },
-            {
-              id: 'org_impact_hub',
-              name: 'Impact Hub Cairo',
-              slug: 'impacthub-eg',
-              plan: 'growth',
-              maxClients: 500,
-              maxQrCodes: 2500,
-              customDomains: ['qr.impacthub.eg'],
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            },
-            {
-              id: 'org_apex_capital',
-              name: 'Apex Capital Partners',
-              slug: 'apex-capital',
-              plan: 'growth',
-              maxClients: 250,
-              maxQrCodes: 1000,
-              customDomains: ['apexcap.ae'],
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            }
-          ];
-
-          const defaultMember: OrganizationMember = {
-            id: `org_esaia_main_${firebaseUser.uid}`,
-            orgId: 'org_esaia_main',
+          const orgId = `org_${firebaseUser.uid.slice(0, 12)}`;
+          const workspaceName =
+            firebaseUser.displayName ||
+            (firebaseUser.email || '').split('@')[0] ||
+            'My workspace';
+          const now = new Date().toISOString();
+          const org: Organization = {
+            id: orgId,
+            name: workspaceName,
+            slug: orgId,
+            plan: 'starter',
+            maxClients: 50,
+            maxQrCodes: 500,
+            customDomains: [],
+            createdAt: now,
+            updatedAt: now
+          };
+          const member: OrganizationMember = {
+            id: `${orgId}_${firebaseUser.uid}`,
+            orgId,
             userId: firebaseUser.uid,
             userEmail: firebaseUser.email || '',
-            role: userProfile.isGlobalSuperAdmin ? 'super_admin' : 'org_admin',
-            permissions: ROLE_DEFAULT_PERMISSIONS[userProfile.isGlobalSuperAdmin ? 'super_admin' : 'org_admin'],
+            role: 'org_admin',
+            permissions: ROLE_DEFAULT_PERMISSIONS['org_admin'],
             assignedClientIds: [],
             status: 'active',
-            invitedAt: new Date().toISOString(),
-            joinedAt: new Date().toISOString()
+            invitedAt: now,
+            joinedAt: now
           };
 
           try {
-            await setDoc(doc(db, 'organizations', defaultOrgs[0].id), {
-              ...defaultOrgs[0],
+            await setDoc(doc(db, 'organizations', orgId), {
+              ...org,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp()
             });
-            await setDoc(doc(db, 'organizationMembers', defaultMember.id), {
-              ...defaultMember,
+            await setDoc(doc(db, 'organizationMembers', member.id), {
+              ...member,
               joinedAt: serverTimestamp()
             });
+            availableOrgs.push(org);
+            currentOrg = org;
+            currentMembership = member;
           } catch (e) {
-            // Offline fallback
+            console.warn('Workspace bootstrap could not be saved:', e);
           }
-
-          availableOrgs.push(...defaultOrgs);
-          currentOrg = defaultOrgs[0];
-          currentMembership = defaultMember;
         }
 
         callback({
