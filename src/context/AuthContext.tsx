@@ -123,6 +123,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     // Non-blocking background sync with Firebase Auth if available
     const unsubscribe = authService.subscribeToAuthState(session => {
+      // Demo builds (no Firebase config) keep their local session; production follows the listener.
+      if (!isFirebaseConfigured) {
+        setIsLoading(false);
+        return;
+      }
       setUser(session.user);
       if (session.user) {
         if (session.availableOrgs.length > 0) {
