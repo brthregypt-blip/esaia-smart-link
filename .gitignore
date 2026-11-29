@@ -6,4 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+# Firebase web config is public by design (it ships in the browser bundle)
+!.env.production
 dist-preview/
