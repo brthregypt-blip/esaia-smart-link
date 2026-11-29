@@ -14,9 +14,10 @@ import { Loader2, ArrowRight, ExternalLink, AlertTriangle, Clock, RefreshCw } fr
 interface PublicQrRedirectProps {
   code: string;
   onNavigate?: (path: string) => void;
+  routePrefix?: 'q' | 'go' | 'r';
 }
 
-export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavigate }) => {
+export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavigate, routePrefix = 'q' }) => {
   const [status, setStatus] = useState<'resolving' | 'redirecting' | 'paused' | 'expired' | 'not_found'>('resolving');
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
   const [qrDetails, setQrDetails] = useState<QrCode | null>(null);
@@ -240,7 +241,7 @@ export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavi
           </div>
           <h2 className="text-lg font-bold">جاري البحث عن الوجهة</h2>
           <p className="text-xs text-slate-400 leading-relaxed">
-            لم نتمكن من العثور على رابط مباشر للرمز (<code className="text-blue-400 font-mono">/q/{code}</code>). يرجى التأكد من نشر الصفحة وربط الرمز بها في لوحة التحكم.
+            لم نتمكن من العثور على رابط مباشر للرمز (<code className="text-blue-400 font-mono">/{routePrefix}/{code}</code>). يرجى التأكد من نشر الصفحة وربط الرمز بها في لوحة التحكم.
           </p>
           <div className="pt-3 flex flex-col gap-2">
             <button
