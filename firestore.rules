@@ -2,42 +2,109 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
 
-    // Scan/click counters that an anonymous visitor is allowed to bump.
+    function membership(orgId) {
+      return get(/databases/$(database)/documents/organizationMembers/$(orgId + '_' + uid()));
+    }
+    function isMember(orgId) {
+      return signedIn() && membership(orgId) != null
+        && membership(orgId).data.get('status', 'active') == 'active';
+    }
+    function isOrgAdmin(orgId) {
+      return isMember(orgId)
+        && membership(orgId).data.role in ['org_admin', 'super_admin'];
+    }
+    // First sign-in bootstrap: the app names a workspace org_<uid prefix>.
+    function isBootstrapOrg(orgId) {
+      return signedIn() && (orgId == 'org_' + uid()
+        || (uid().size() >= 12 && orgId == 'org_' + uid().substring(0, 12)));
+    }
     function countersOnly() {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['totalScans', 'uniqueScans', 'totalClicks', 'lastScannedAt', 'updatedAt']);
     }
 
-    // Public destinations: anyone holding the code must be able to resolve it.
-    match /qrCodes/{docId} {
-      allow read: if true;
-      allow create, delete: if signedIn();
-      allow update: if signedIn() || countersOnly();
-    }
+    // Public resolution targets: a phone scanning a QR is signed out.
     match /links/{docId} {
-      allow read: if true;
-      allow create, delete: if signedIn();
-      allow update: if signedIn() || countersOnly();
+      allow get, list: if true;
+      allow create: if signedIn() && isOrgAdmin(request.resource.data.orgId);
+      allow update: if (isOrgAdmin(resource.data.orgId)
+                        && request.resource.data.orgId == resource.data.orgId)
+                    || countersOnly();
+      allow delete: if isOrgAdmin(resource.data.orgId);
+    }
+    match /qrCodes/{docId} {
+      allow get, list: if true;
+      allow create: if signedIn() && isOrgAdmin(request.resource.data.orgId);
+      allow update: if (isOrgAdmin(resource.data.orgId)
+                        && request.resource.data.orgId == resource.data.orgId)
+                    || countersOnly();
+      allow delete: if isOrgAdmin(resource.data.orgId);
     }
     match /pages/{docId} {
-      allow read: if true;
-      allow create, delete: if signedIn();
-      allow update: if signedIn() || countersOnly();
+      allow get, list: if true;
+      allow create: if signedIn() && isOrgAdmin(request.resource.data.orgId);
+      allow update: if (isOrgAdmin(resource.data.orgId)
+                        && request.resource.data.orgId == resource.data.orgId)
+                    || countersOnly();
+      allow delete: if isOrgAdmin(resource.data.orgId);
     }
     match /customDomains/{docId} {
-      allow read: if true;
-      allow write: if signedIn();
+      allow get, list: if true;
+      allow create: if signedIn() && isOrgAdmin(request.resource.data.orgId);
+      allow update, delete: if isOrgAdmin(resource.data.orgId);
     }
 
-    // Tenant-private data.
-    match /clients/{docId}          { allow read, write: if signedIn(); }
-    match /organizations/{docId}    { allow read: if signedIn(); allow write: if signedIn(); }
-    match /organizationMembers/{id} { allow read, write: if signedIn(); }
-    match /auditLogs/{docId}        { allow read: if signedIn(); allow create: if signedIn(); allow update, delete: if false; }
-    match /analyticsDailySummary/{docId} { allow read: if signedIn(); allow write: if signedIn(); }
-    match /qrAnalyticsDaily/{docId}      { allow read: if signedIn(); allow write: if signedIn(); }
-    match /users/{uid}              { allow read, write: if signedIn() && request.auth.uid == uid; }
+    // Tenant data: members read, admins write.
+    match /clients/{docId} {
+      allow get, list: if isMember(resource.data.orgId);
+      allow create: if signedIn() && isOrgAdmin(request.resource.data.orgId);
+      allow update, delete: if isOrgAdmin(resource.data.orgId);
+    }
+    match /analyticsDailySummary/{docId} {
+      allow get, list: if isMember(resource.data.orgId);
+      allow create: if signedIn() && isMember(request.resource.data.orgId);
+      allow update, delete: if isOrgAdmin(resource.data.orgId);
+    }
+    match /qrAnalyticsDaily/{docId} {
+      allow get, list: if isMember(resource.data.orgId);
+      allow create: if signedIn() && isMember(request.resource.data.orgId);
+      allow update, delete: if isOrgAdmin(resource.data.orgId);
+    }
+    match /auditLogs/{docId} {
+      allow get, list: if isOrgAdmin(resource.data.orgId);
+      allow create: if signedIn() && isMember(request.resource.data.orgId);
+      allow update, delete: if false;
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isMember(orgId);
+      allow list: if signedIn() && isMember(resource.data.id);
+      allow create: if isBootstrapOrg(orgId) && request.resource.data.id == orgId;
+      allow update: if isOrgAdmin(orgId) && request.resource.data.id == resource.data.id;
+      allow delete: if false;
+    }
+
+    match /organizationMembers/{memberDocId} {
+      allow get, list: if signedIn()
+        && (resource.data.userId == uid() || isOrgAdmin(resource.data.orgId));
+      allow create: if signedIn()
+        && request.resource.data.userId is string
+        && ((request.resource.data.userId == uid()
+             && isBootstrapOrg(request.resource.data.orgId))
+            || isOrgAdmin(request.resource.data.orgId));
+      allow update: if isOrgAdmin(resource.data.orgId)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.orgId == resource.data.orgId
+        && request.resource.data.role != 'super_admin';
+      allow delete: if signedIn()
+        && (isOrgAdmin(resource.data.orgId) || resource.data.userId == uid());
+    }
+
+    match /users/{userId} {
+      allow get, list, write: if signedIn() && uid() == userId;
+    }
 
     match /{document=**} { allow read, write: if false; }
   }
