@@ -33,6 +33,19 @@ export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavi
       .replace(/^(q|go|r)\//, '')
       .replace(/\/+$/, '');
 
+    // Telemetry writes are cancelled if the browser leaves the page first, so give them
+    // a short window to land before the redirect fires.
+    const recordTelemetry = async (task: Promise<unknown>, budgetMs = 700) => {
+      try {
+        await Promise.race([
+          Promise.resolve(task).catch(() => undefined),
+          new Promise((resolve) => setTimeout(resolve, budgetMs))
+        ]);
+      } catch {
+        // telemetry is best-effort
+      }
+    };
+
     const initiateBrowserRedirect = (target: string) => {
       if (!isMounted || !target) return;
       setResolvedUrl(target);
@@ -92,12 +105,8 @@ export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavi
             }
           }
 
-          // Record scan event asynchronously (non-blocking)
-          try {
-            qrService.recordScan(qr.id);
-          } catch (e) {
-            // Ignore telemetry recording failure
-          }
+          // Record the scan before redirecting; an unawaited write dies with the page.
+          await recordTelemetry(qrService.recordScan(qr.id));
 
           initiateBrowserRedirect(target);
           return;
@@ -114,11 +123,7 @@ export const PublicQrRedirect: React.FC<PublicQrRedirectProps> = ({ code, onNavi
             setStatus('expired');
             return;
           }
-          try {
-            linkService.recordClick(smartLink.id);
-          } catch (e) {
-            // Ignore click telemetry failure
-          }
+          await recordTelemetry(linkService.recordClick(smartLink.id));
           initiateBrowserRedirect((smartLink.destinationUrl || '/').trim());
           return;
         }

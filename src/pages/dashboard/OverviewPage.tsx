@@ -134,7 +134,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNavigate }) => {
             <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight">
               {currentOrg?.name || t.overview.welcomeTitle}
             </h1>
-            <Badge variant="brand">{t.overview.enterpriseTier}</Badge>
+            <Badge variant="brand">
+              {currentOrg?.plan
+                ? `${currentOrg.plan.charAt(0).toUpperCase()}${currentOrg.plan.slice(1)} Plan`
+                : t.overview.enterpriseTier}
+            </Badge>
           </div>
           <p className="text-xs text-slate-400 max-w-xl leading-relaxed">
             {t.overview.welcomeSubtitle}
