@@ -146,6 +146,8 @@ export interface WhiteLabelBranding {
 
 export interface Organization {
   id: string;
+  /** Firebase uid of the account that created (and owns) this workspace. */
+  ownerId?: string;
   name: string;
   slug: string;
   plan: OrgPlan;

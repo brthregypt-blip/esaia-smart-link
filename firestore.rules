@@ -15,10 +15,12 @@ service cloud.firestore {
       return isMember(orgId)
         && membership(orgId).data.role in ['org_admin', 'super_admin'];
     }
-    // First sign-in bootstrap: the app names a workspace org_<uid prefix>.
-    function isBootstrapOrg(orgId) {
-      return signedIn() && (orgId == 'org_' + uid()
-        || (uid().size() >= 12 && orgId == 'org_' + uid().substring(0, 12)));
+    function orgDoc(orgId) {
+      return get(/databases/$(database)/documents/organizations/$(orgId));
+    }
+    // Whoever created a workspace owns it; recorded on the org document itself.
+    function isOrgOwner(orgId) {
+      return signedIn() && orgDoc(orgId) != null && orgDoc(orgId).data.ownerId == uid();
     }
     function countersOnly() {
       return request.resource.data.diff(resource.data).affectedKeys()
@@ -79,10 +81,14 @@ service cloud.firestore {
     }
 
     match /organizations/{orgId} {
-      allow get: if isMember(orgId);
-      allow list: if signedIn() && isMember(resource.data.id);
-      allow create: if isBootstrapOrg(orgId) && request.resource.data.id == orgId;
-      allow update: if isOrgAdmin(orgId) && request.resource.data.id == resource.data.id;
+      allow get: if isMember(orgId) || isOrgOwner(orgId);
+      allow list: if signedIn()
+        && (isMember(resource.data.id) || resource.data.ownerId == uid());
+      allow create: if signedIn()
+        && request.resource.data.ownerId == uid()
+        && request.resource.data.id == orgId;
+      allow update: if (isOrgAdmin(orgId) || isOrgOwner(orgId))
+        && request.resource.data.ownerId == resource.data.ownerId;
       allow delete: if false;
     }
 
@@ -92,7 +98,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.userId is string
         && ((request.resource.data.userId == uid()
-             && isBootstrapOrg(request.resource.data.orgId))
+             && isOrgOwner(request.resource.data.orgId))
             || isOrgAdmin(request.resource.data.orgId));
       allow update: if isOrgAdmin(resource.data.orgId)
         && request.resource.data.userId == resource.data.userId

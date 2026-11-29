@@ -143,6 +143,7 @@ export const authService = {
           const now = new Date().toISOString();
           const org: Organization = {
             id: orgId,
+            ownerId: firebaseUser.uid,
             name: workspaceName,
             slug: orgId,
             plan: 'starter',
@@ -293,11 +294,12 @@ export const authService = {
     slug?: string,
     plan: 'starter' | 'growth' | 'enterprise' = 'growth'
   ): Promise<Organization> {
-    const orgId = `org_${Date.now()}`;
+    const orgId = `org_${userId.slice(0, 12)}_${Date.now().toString(36)}`;
     const cleanSlug = (slug || orgName).toLowerCase().replace(/[^a-z0-9]/g, '-');
 
     const newOrg: Organization = {
       id: orgId,
+      ownerId: userId,
       name: orgName,
       slug: cleanSlug,
       plan,
