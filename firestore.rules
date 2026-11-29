@@ -3,19 +3,41 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
 
-    // Public read (a scan or a click is unauthenticated), authenticated write.
-    match /qrs/{docId}     { allow read: if true; allow write: if signedIn(); }
-    match /links/{docId}   { allow read: if true; allow write: if signedIn(); }
-    match /pages/{docId}   { allow read: if true; allow write: if signedIn(); }
-    match /domains/{docId} { allow read: if true; allow write: if signedIn(); }
+    // Scan/click counters that an anonymous visitor is allowed to bump.
+    function countersOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['totalScans', 'uniqueScans', 'totalClicks', 'lastScannedAt', 'updatedAt']);
+    }
+
+    // Public destinations: anyone holding the code must be able to resolve it.
+    match /qrCodes/{docId} {
+      allow read: if true;
+      allow create, delete: if signedIn();
+      allow update: if signedIn() || countersOnly();
+    }
+    match /links/{docId} {
+      allow read: if true;
+      allow create, delete: if signedIn();
+      allow update: if signedIn() || countersOnly();
+    }
+    match /pages/{docId} {
+      allow read: if true;
+      allow create, delete: if signedIn();
+      allow update: if signedIn() || countersOnly();
+    }
+    match /customDomains/{docId} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
 
     // Tenant-private data.
-    match /clients/{docId}         { allow read, write: if signedIn(); }
-    match /organizations/{docId}   { allow read: if signedIn(); allow write: if signedIn(); }
-    match /organizationMembers/{id}{ allow read, write: if signedIn(); }
-    match /audit_logs/{docId}      { allow read: if signedIn(); allow create: if signedIn(); allow update, delete: if false; }
-    match /analytics/{docId}       { allow read, write: if signedIn(); }
-    match /users/{uid}             { allow read, write: if signedIn() && request.auth.uid == uid; }
+    match /clients/{docId}          { allow read, write: if signedIn(); }
+    match /organizations/{docId}    { allow read: if signedIn(); allow write: if signedIn(); }
+    match /organizationMembers/{id} { allow read, write: if signedIn(); }
+    match /auditLogs/{docId}        { allow read: if signedIn(); allow create: if signedIn(); allow update, delete: if false; }
+    match /analyticsDailySummary/{docId} { allow read: if signedIn(); allow write: if signedIn(); }
+    match /qrAnalyticsDaily/{docId}      { allow read: if signedIn(); allow write: if signedIn(); }
+    match /users/{uid}              { allow read, write: if signedIn() && request.auth.uid == uid; }
 
     match /{document=**} { allow read, write: if false; }
   }
